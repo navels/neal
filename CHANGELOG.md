@@ -10,14 +10,18 @@ dependency-update policy.
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-10
+
+### Changed
+
+- Updated `@anthropic-ai/claude-agent-sdk` from `0.3.330` to `0.3.339` and `@openai/codex-sdk` from `0.171.0` to `0.174.0`. Re-qualified both native adapters with `neal compat`; no behavior change.
+- Updated `ai` from `7.0.177` to `7.1.0` and `@ai-sdk/openai-compatible` from `3.0.93` to `3.0.99`.
+
 ## [0.8.2] - 2026-11-25
 
 ### Changed
 
 - Updated `@anthropic-ai/claude-agent-sdk` from `0.3.325` to `0.3.330` and `@openai/codex-sdk` from `0.169.0` to `0.171.0`. Re-qualified both native adapters with `neal compat`; no behavior change.
-
-### Changed
-
 - `docs/providers.md` has a new "What a session inherits from your setup"
   section: which of your own Claude Code and Codex settings, hooks, plugins,
   and skills apply to neal's sessions on each provider. The line about
