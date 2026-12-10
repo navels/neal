@@ -207,15 +207,18 @@ RELEASE_BRANCH="release-${VERSION}"
 git checkout -b "$RELEASE_BRANCH" --quiet
 pnpm version "$VERSION" --no-git-tag-version
 
-node -e "
-  const fs = require('fs');
+# Entries already waiting under Unreleased ship in this release too, so the
+# helper folds them into the new section instead of adding a second heading.
+node --input-type=module -e "
+  import { readFileSync, writeFileSync } from 'node:fs';
+  import { addReleaseToChangelog } from './scripts/release-utils.mjs';
   const path = 'CHANGELOG.md';
-  const marker = '## [Unreleased]';
-  const today = new Date().toISOString().slice(0, 10);
-  const section = '## [' + process.argv[1] + '] - ' + today + '\n\n### Changed\n\n' + process.argv[2];
-  const text = fs.readFileSync(path, 'utf8');
-  if (!text.includes(marker)) throw new Error('CHANGELOG.md has no ' + marker + ' section.');
-  fs.writeFileSync(path, text.replace(marker, marker + '\n\n' + section));
+  writeFileSync(path, addReleaseToChangelog({
+    changelog: readFileSync(path, 'utf8'),
+    version: process.argv[1],
+    date: new Date().toISOString().slice(0, 10),
+    bullets: process.argv[2],
+  }));
 " "$VERSION" "$CHANGELOG_BULLETS"
 
 # --- release gates ---

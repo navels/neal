@@ -7,6 +7,7 @@ type ProvenanceStatement = Record<string, unknown>;
 
 type ReleaseUtilsModule = {
   getChangelogSection: (markdown: string, version: string) => string;
+  addReleaseToChangelog: (args: { changelog: string; version: string; date: string; bullets: string }) => string;
   compareReleaseVersions: (a: string, b: string) => number;
   assertVersionAdvancesLatest: (args: { version: string; latestVersion: string | null; npmPublished: boolean }) => void;
   parseProvenanceStatement: (response: unknown) => ProvenanceStatement;
@@ -290,4 +291,70 @@ test('a release must be numbered after the version npm serves as latest', () => 
   assertVersionAdvancesLatest({ version: '0.8.0', latestVersion: '0.8.0', npmPublished: true });
   // A package that has never been published has no latest.
   assertVersionAdvancesLatest({ version: '0.1.0', latestVersion: null, npmPublished: false });
+});
+
+test('a release section is added under an empty Unreleased heading', () => {
+  const { addReleaseToChangelog, getChangelogSection } = releaseUtils;
+  const changelog = ['# Changelog', '', '## [Unreleased]', '', '## [0.8.2] - 2026-11-25', '', '### Changed', '', '- Old entry.', ''].join('\n');
+
+  const result = addReleaseToChangelog({ changelog, version: '0.8.3', date: '2026-12-10', bullets: '- Updated `a` from `1` to `2`.' });
+
+  assert.equal(
+    result,
+    [
+      '# Changelog', '', '## [Unreleased]', '',
+      '## [0.8.3] - 2026-12-10', '', '### Changed', '', '- Updated `a` from `1` to `2`.', '',
+      '## [0.8.2] - 2026-11-25', '', '### Changed', '', '- Old entry.', '',
+    ].join('\n'),
+  );
+  assert.equal(getChangelogSection(result, '0.8.2'), '### Changed\n\n- Old entry.');
+});
+
+test('entries waiting under Unreleased join the release under one Changed heading', () => {
+  const { addReleaseToChangelog, getChangelogSection } = releaseUtils;
+  // The 0.8.2 release: a docs entry was already under Unreleased, and the old
+  // inline script left it under a second "### Changed" heading.
+  const changelog = [
+    '# Changelog', '', '## [Unreleased]', '', '### Changed', '',
+    '- `docs/providers.md` has a new section', '  that wraps onto a second line.', '',
+    '## [0.8.1] - 2026-11-17', '', '### Changed', '', '- Old entry.', '',
+  ].join('\n');
+
+  const result = addReleaseToChangelog({ changelog, version: '0.8.2', date: '2026-11-25', bullets: '- Updated the SDKs.' });
+  const section = getChangelogSection(result, '0.8.2');
+
+  assert.equal(
+    section,
+    ['### Changed', '', '- Updated the SDKs.', '- `docs/providers.md` has a new section', '  that wraps onto a second line.'].join('\n'),
+  );
+  assert.equal(section.match(/^### Changed$/gm)?.length, 1);
+  assert.match(result, /## \[Unreleased\]\n\n## \[0\.8\.2\] - 2026-11-25\n/);
+  assert.equal(getChangelogSection(result, '0.8.1'), '### Changed\n\n- Old entry.');
+});
+
+test('a Changed heading is placed in changelog order among other waiting sections', () => {
+  const { addReleaseToChangelog, getChangelogSection } = releaseUtils;
+  const withSections = (...sections: string[]) =>
+    ['# Changelog', '', '## [Unreleased]', '', ...sections, '', '## [1.0.0] - 2026-01-01', '', '### Added', '', '- First.', ''].join('\n');
+  const release = (changelog: string) =>
+    getChangelogSection(addReleaseToChangelog({ changelog, version: '1.0.1', date: '2026-02-01', bullets: '- Bumped.' }), '1.0.1');
+
+  assert.equal(
+    release(withSections('### Added', '', '- New thing.', '', '### Fixed', '', '- A bug.')),
+    ['### Added', '', '- New thing.', '', '### Changed', '', '- Bumped.', '', '### Fixed', '', '- A bug.'].join('\n'),
+  );
+  assert.equal(release(withSections('### Fixed', '', '- A bug.')), ['### Changed', '', '- Bumped.', '', '### Fixed', '', '- A bug.'].join('\n'));
+  assert.equal(release(withSections('### Added', '', '- New thing.')), ['### Added', '', '- New thing.', '', '### Changed', '', '- Bumped.'].join('\n'));
+  assert.equal(
+    release(withSections('### Added', '', '- New thing.', '', '### Changed', '', '- Existing.')),
+    ['### Added', '', '- New thing.', '', '### Changed', '', '- Bumped.', '- Existing.'].join('\n'),
+  );
+});
+
+test('adding a release needs an Unreleased heading', () => {
+  const { addReleaseToChangelog } = releaseUtils;
+  assert.throws(
+    () => addReleaseToChangelog({ changelog: '# Changelog\n\n## [1.0.0] - 2026-01-01\n', version: '1.0.1', date: '2026-02-01', bullets: '- x' }),
+    /has no ## \[Unreleased\] section/,
+  );
 });

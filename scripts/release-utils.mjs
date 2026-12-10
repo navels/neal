@@ -59,6 +59,68 @@ export function getChangelogSection(markdown, version) {
   return body;
 }
 
+// Sections that come after "Changed" in Keep a Changelog order.
+const SECTIONS_AFTER_CHANGED = ['### Deprecated', '### Removed', '### Fixed', '### Security'];
+
+/**
+ * Turns the Unreleased section into the section for `version` and adds
+ * `bullets` to its "Changed" list. Whatever was already waiting under
+ * Unreleased ships in this release, so it stays under the new heading and
+ * Unreleased is left empty. The bullets go under the existing "### Changed"
+ * heading when there is one, so the section never ends up with two.
+ */
+export function addReleaseToChangelog({ changelog, version, date, bullets }) {
+  const marker = '## [Unreleased]';
+  const lines = changelog.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === marker);
+  if (start === -1) {
+    fail(`CHANGELOG.md has no ${marker} section.`);
+  }
+
+  const endOffset = lines.slice(start + 1).findIndex((line) => /^## \[[^\]]+\]/.test(line));
+  const end = endOffset === -1 ? lines.length : start + 1 + endOffset;
+  const pending = lines.slice(start + 1, end).join('\n').trim();
+  const pendingLines = pending ? pending.split('\n') : [];
+  const newLines = bullets.trim().split('\n');
+
+  let body;
+  const changedAt = pendingLines.findIndex((line) => line.trim() === '### Changed');
+  if (changedAt !== -1) {
+    // Skip the blank line under the heading so the new bullets sit first.
+    let firstEntry = changedAt + 1;
+    while (firstEntry < pendingLines.length && pendingLines[firstEntry].trim() === '') {
+      firstEntry += 1;
+    }
+    body = [...pendingLines.slice(0, changedAt + 1), '', ...newLines, ...pendingLines.slice(firstEntry)];
+  } else {
+    const laterAt = pendingLines.findIndex((line) => SECTIONS_AFTER_CHANGED.includes(line.trim()));
+    const before = laterAt === -1 ? pendingLines : pendingLines.slice(0, laterAt);
+    // Drop the blank line that separated `before` from the later section.
+    while (before.length && before[before.length - 1].trim() === '') {
+      before.pop();
+    }
+    const after = laterAt === -1 ? [] : pendingLines.slice(laterAt);
+    body = [
+      ...before,
+      ...(before.length ? [''] : []),
+      '### Changed',
+      '',
+      ...newLines,
+      ...(after.length ? ['', ...after] : []),
+    ];
+  }
+
+  const rest = lines.slice(end);
+  return [
+    ...lines.slice(0, start + 1),
+    '',
+    `## [${version}] - ${date}`,
+    '',
+    ...body,
+    ...(rest.length ? ['', ...rest] : ['']),
+  ].join('\n');
+}
+
 export function parseProvenanceStatement(attestationResponse) {
   const attestation = attestationResponse?.attestations?.find(
     (candidate) => candidate?.predicateType === provenancePredicateType,
